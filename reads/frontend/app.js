@@ -124,25 +124,30 @@ async function lookupIsbnOpenLibrary(isbn) {
       author = "Unknown";
     }
     const coverId = Array.isArray(data.covers) && data.covers.length ? data.covers[0] : null;
+    const coverUrl = coverId
+      ? `https://covers.openlibrary.org/b/id/${encodeURIComponent(String(coverId))}-L.jpg`
+      : `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-L.jpg`;
     return {
       title: data.title,
       author: author || "Unknown",
       isbn,
       genre: Array.isArray(data.subjects) ? data.subjects.slice(0, 3).map(s => s.name || s).join(", ") : "",
       tldr: typeof data.description === "string" ? data.description.slice(0, 280) : (data.description?.value || "").slice(0, 280),
-      cover_url: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`,
+      cover_url: safeHttpsUrl(coverUrl),
       page_count: data.number_of_pages || 0,
       published_date: data.publish_date || "",
     };
   }
   const cover = entry.cover || {};
+  const coverUrl = safeHttpsUrl(cover.large || cover.medium || cover.small)
+    || `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(isbn)}-L.jpg`;
   return {
     title: entry.title,
     author: authorsFromOpenLibrary(entry) || "Unknown",
     isbn,
     genre: Array.isArray(entry.subjects) ? entry.subjects.slice(0, 3).map(s => s.name || s).join(", ") : "",
     tldr: (entry.excerpts && entry.excerpts[0] && entry.excerpts[0].text) || "",
-    cover_url: (cover.large || cover.medium || cover.small || "").replace(/^http:/, "https:") || `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`,
+    cover_url: safeHttpsUrl(coverUrl),
     page_count: entry.number_of_pages || 0,
     published_date: entry.publish_date || "",
   };
@@ -162,8 +167,33 @@ function showToast(msg) {
 
 function escapeHtml(str) {
   const div = document.createElement("div");
-  div.textContent = str;
+  div.textContent = str == null ? "" : String(str);
   return div.innerHTML;
+}
+
+/** Allow only https image/link URLs for HTML attribute sinks (blocks javascript:/data: XSS). */
+function safeHttpsUrl(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "";
+  try {
+    const u = new URL(value);
+    if (u.protocol !== "https:") return "";
+    // Reject credentials in the URL authority.
+    if (u.username || u.password) return "";
+    return u.href;
+  } catch {
+    return "";
+  }
+}
+
+/** Normalized ISBN safe for query-string / path use, or "" if invalid. */
+function safeIsbn(raw) {
+  const isbn = normalizeIsbn(raw);
+  return isbnCheckOk(isbn) ? isbn : "";
+}
+
+function attrUrl(raw) {
+  return escapeHtml(safeHttpsUrl(raw));
 }
 
 // --- Auth ---
@@ -413,12 +443,13 @@ function renderBooks() {
       const card = document.createElement("div");
       card.className = "book-item";
 
-      const isbn = (b.isbn || "").replace(/[-\s]/g, "");
+      const isbn = safeIsbn(b.isbn);
       const scoreHtml = b.score != null && b.score > 0
-        ? `<span class="book-score">${b.score} / 100</span>`
+        ? `<span class="book-score">${escapeHtml(String(b.score))} / 100</span>`
         : `<span class="book-score" style="opacity:0.4;">Unrated</span>`;
 
-      const coverSrc = getCoverSrc(b);
+      const coverSrc = attrUrl(getCoverSrc(b));
+      const isbnQ = isbn ? encodeURIComponent(isbn) : "";
 
       const formatLabel = b.format && b.format !== "book" ? b.format : "";
       const formatHtml = formatLabel ? `<span class="book-format">${escapeHtml(formatLabel)}</span>` : "";
@@ -438,13 +469,13 @@ function renderBooks() {
           </div>
           ${b.tldr ? `<div class="book-tldr">${escapeHtml(b.tldr)}</div>` : ""}
           <div class="book-links">
-            ${isbn ? `<a href="https://www.amazon.com/s?k=${isbn}" target="_blank" rel="noopener noreferrer">Amazon</a>` : ""}
-            ${isbn ? `<a href="https://www.kobo.com/search?Query=${isbn}" target="_blank" rel="noopener noreferrer">Kobo</a>` : ""}
+            ${isbnQ ? `<a href="https://www.amazon.com/s?k=${escapeHtml(isbnQ)}" target="_blank" rel="noopener noreferrer">Amazon</a>` : ""}
+            ${isbnQ ? `<a href="https://www.kobo.com/search?Query=${escapeHtml(isbnQ)}" target="_blank" rel="noopener noreferrer">Kobo</a>` : ""}
           </div>
         </div>
         ${isOwner ? `<div class="book-actions">
-          <button class="btn-edit btn-sm" data-edit="${b.id}" title="Edit">&#9998;</button>
-          <button class="btn-danger btn-sm" data-delete="${b.id}" title="Remove">&#10005;</button>
+          <button class="btn-edit btn-sm" data-edit="${escapeHtml(b.id)}" title="Edit">&#9998;</button>
+          <button class="btn-danger btn-sm" data-delete="${escapeHtml(b.id)}" title="Remove">&#10005;</button>
         </div>` : ""}
       `;
       grid.appendChild(card);
@@ -454,7 +485,8 @@ function renderBooks() {
       function tryGoogleFallback() {
         if (isbn) {
           fetchCover(isbn, b.title, b.author).then(function (url) {
-            if (url) img.src = url;
+            const safe = safeHttpsUrl(url);
+            if (safe) img.src = safe;
           });
         }
       }
@@ -533,10 +565,11 @@ function renderBooks() {
   }
 }
 
-// Build cover URL: prefer stored, fallback to Open Library
+// Build cover URL: prefer stored https URL, else Open Library by validated ISBN
 function getCoverSrc(book) {
-  if (book.cover_url) return book.cover_url;
-  const isbn = (book.isbn || "").replace(/[-\s]/g, "");
+  const stored = safeHttpsUrl(book.cover_url);
+  if (stored) return stored;
+  const isbn = safeIsbn(book.isbn);
   if (isbn) return `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg`;
   return "";
 }
@@ -584,11 +617,11 @@ async function fetchCover(isbn, title, author) {
   const key = isbn || `${title}-${author}`;
   if (coverCache[key] !== undefined) return coverCache[key];
   // Try Open Library title search first — no rate limiting from browser IPs
-  let url = await fetchOLByTitleAuthor(title, author);
+  let url = safeHttpsUrl(await fetchOLByTitleAuthor(title, author));
   // Last resort: Google Books (often rate-limited)
-  if (!url) url = await fetchGoogleBooks(isbn, title, author);
-  coverCache[key] = url;
-  return url;
+  if (!url) url = safeHttpsUrl(await fetchGoogleBooks(isbn, title, author));
+  coverCache[key] = url || null;
+  return url || null;
 }
 
 // --- Add Book Modal ---
@@ -763,11 +796,12 @@ function renderSearchResults(results) {
   results.forEach(book => {
     const item = document.createElement("div");
     item.className = "search-result-item";
+    const cover = attrUrl(book.cover_url) || "https://via.placeholder.com/40x60?text=?";
     item.innerHTML = `
-      <img src="${book.cover_url || 'https://via.placeholder.com/40x60?text=?'}" alt="" loading="lazy">
+      <img src="${cover}" alt="" loading="lazy">
       <div class="search-result-info">
         <h4>${escapeHtml(book.title)}</h4>
-        <p>${escapeHtml(book.author)}${book.published_date ? ` &middot; ${book.published_date}` : ""}</p>
+        <p>${escapeHtml(book.author)}${book.published_date ? ` &middot; ${escapeHtml(book.published_date)}` : ""}</p>
       </div>
     `;
     item.addEventListener("click", () => {
@@ -779,13 +813,17 @@ function renderSearchResults(results) {
 }
 
 function showBookPreview(book) {
-  pendingBook = book;
+  pendingBook = {
+    ...book,
+    isbn: safeIsbn(book.isbn),
+    cover_url: safeHttpsUrl(book.cover_url),
+  };
   const preview = qs("#book-preview");
   preview.style.display = "block";
 
-  qs("#preview-cover").src = book.cover_url || "https://via.placeholder.com/80x120?text=No+Cover";
-  qs("#preview-title").textContent = book.title;
-  qs("#preview-author").textContent = book.author;
+  qs("#preview-cover").src = pendingBook.cover_url || "https://via.placeholder.com/80x120?text=No+Cover";
+  qs("#preview-title").textContent = book.title || "";
+  qs("#preview-author").textContent = book.author || "";
   qs("#preview-genre").textContent = book.genre || "No genre";
   qs("#preview-tldr").textContent = book.tldr || "";
   qs("#confirm-year").value = new Date().getFullYear();
@@ -942,9 +980,9 @@ function renderWishlist() {
   wishlistData.forEach(w => {
     const card = document.createElement("div");
     card.className = "wish-item";
-    const isbn = (w.isbn || "").replace(/[-\s]/g, "");
-    const cover = w.cover_url || (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : "");
+    const cover = attrUrl(getCoverSrc(w));
     const pLabel = PRIORITY_LABELS[w.priority] || "Someday";
+    const priorityClass = Number.isFinite(Number(w.priority)) ? Number(w.priority) : 0;
     card.innerHTML = `
       <img class="book-cover" width="72" height="108"
            src="${cover || 'https://via.placeholder.com/72x108?text=...'}"
@@ -955,15 +993,15 @@ function renderWishlist() {
         <div class="book-title">${escapeHtml(w.title)}</div>
         <div class="book-meta"><strong>${escapeHtml(w.author)}</strong></div>
         <div class="book-meta">
-          <span class="chip priority-${w.priority || 0}">${pLabel}</span>
+          <span class="chip priority-${priorityClass}">${escapeHtml(pLabel)}</span>
           ${w.source === "ai" ? '<span class="chip chip-ai">AI pick</span>' : ""}
           ${w.genre ? `<span class="book-genre-text">${escapeHtml(w.genre)}</span>` : ""}
         </div>
         ${w.note ? `<div class="book-tldr">${escapeHtml(w.note)}</div>` : ""}
       </div>
       ${isOwner ? `<div class="wish-actions">
-        <button class="btn-primary btn-sm" data-promote="${w.id}" title="I read this — move to Reads">Read &rarr;</button>
-        <button class="btn-danger btn-sm" data-wish-delete="${w.id}" title="Remove">&#10005;</button>
+        <button class="btn-primary btn-sm" data-promote="${escapeHtml(w.id)}" title="I read this — move to Reads">Read &rarr;</button>
+        <button class="btn-danger btn-sm" data-wish-delete="${escapeHtml(w.id)}" title="Remove">&#10005;</button>
       </div>` : ""}
     `;
     container.appendChild(card);
@@ -1018,13 +1056,19 @@ function closeAddWishModal() { qs("#add-wish-modal").style.display = "none"; }
 async function handleAddWish(e) {
   e.preventDefault();
   if (!currentUser) return;
+  const wishIsbnRaw = qs("#wish-isbn").value.trim();
+  const wishIsbn = normalizeIsbn(wishIsbnRaw);
+  if (wishIsbnRaw && !isbnCheckOk(wishIsbn)) {
+    showToast("That ISBN does not look valid. Clear it or correct it.");
+    return;
+  }
   const body = {
     title: qs("#wish-title").value.trim(),
     author: qs("#wish-author").value.trim(),
-    isbn: qs("#wish-isbn").value.trim(),
+    isbn: wishIsbn || "",
     genre: qs("#wish-genre").value.trim(),
     note: qs("#wish-note").value.trim(),
-    cover_url: qs("#wish-cover").value.trim(),
+    cover_url: safeHttpsUrl(qs("#wish-cover").value.trim()),
     priority: parseInt(qs("#wish-priority").value) || 0,
     source: "manual",
   };
@@ -1087,8 +1131,7 @@ function renderAISuggestions() {
   aiSuggestions.forEach((s, idx) => {
     const card = document.createElement("div");
     card.className = "ai-item";
-    const isbn = (s.isbn || "").replace(/[-\s]/g, "");
-    const cover = isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : "";
+    const cover = attrUrl(getCoverSrc(s));
     card.innerHTML = `
       <img class="book-cover" width="60" height="90"
            src="${cover || 'https://via.placeholder.com/60x90?text=?'}"
@@ -1100,7 +1143,7 @@ function renderAISuggestions() {
         <div class="book-tldr">${escapeHtml(s.reason || "")}</div>
       </div>
       <div class="ai-actions">
-        <button class="btn-primary btn-sm" data-accept-ai="${idx}">+ Read Next</button>
+        <button class="btn-primary btn-sm" data-accept-ai="${escapeHtml(String(idx))}">+ Read Next</button>
       </div>
     `;
     container.appendChild(card);
@@ -1117,9 +1160,10 @@ function renderAISuggestions() {
           body: JSON.stringify({
             title: s.title,
             author: s.author,
-            isbn: s.isbn || "",
+            isbn: safeIsbn(s.isbn),
             genre: s.genre || "",
             note: s.reason || "",
+            cover_url: safeHttpsUrl(s.cover_url),
             priority: 2,
             source: "ai",
           }),
