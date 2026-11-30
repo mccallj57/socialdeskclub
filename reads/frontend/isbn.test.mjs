@@ -47,7 +47,8 @@ const { escapeHtml, safeHttpsUrl, safeIsbn, attrUrl } = new Function(
 
 assert.equal(safeHttpsUrl("javascript:alert(1)"), "");
 assert.equal(safeHttpsUrl("data:text/html,x"), "");
-assert.equal(safeHttpsUrl("http://evil.example/x"), "");
+assert.equal(safeHttpsUrl("http://covers.openlibrary.org/b/id/1-L.jpg"), "https://covers.openlibrary.org/b/id/1-L.jpg");
+assert.equal(safeHttpsUrl("ftp://example.com/x"), "");
 assert.equal(
   safeHttpsUrl("https://covers.openlibrary.org/b/isbn/9780743273565-M.jpg"),
   "https://covers.openlibrary.org/b/isbn/9780743273565-M.jpg"

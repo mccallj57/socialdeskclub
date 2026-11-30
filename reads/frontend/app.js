@@ -171,12 +171,14 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-/** Allow only https image/link URLs for HTML attribute sinks (blocks javascript:/data: XSS). */
+/** Allow only http(s) image/link URLs for HTML attribute sinks (blocks javascript:/data: XSS).
+ *  http is upgraded to https so Open Library / Google Books thumbnails still work. */
 function safeHttpsUrl(raw) {
   const value = String(raw || "").trim();
   if (!value) return "";
   try {
     const u = new URL(value);
+    if (u.protocol === "http:") u.protocol = "https:";
     if (u.protocol !== "https:") return "";
     // Reject credentials in the URL authority.
     if (u.username || u.password) return "";
@@ -480,15 +482,14 @@ function renderBooks() {
       `;
       grid.appendChild(card);
 
-      // Fetch cover from Google Books if Open Library returns a tiny placeholder or errors
+      // Fetch cover by title/author (and ISBN when valid) if the primary image is missing/tiny
       const img = card.querySelector(".book-cover");
       function tryGoogleFallback() {
-        if (isbn) {
-          fetchCover(isbn, b.title, b.author).then(function (url) {
-            const safe = safeHttpsUrl(url);
-            if (safe) img.src = safe;
-          });
-        }
+        if (!b.title && !b.author && !isbn) return;
+        fetchCover(isbn, b.title, b.author).then(function (url) {
+          const safe = safeHttpsUrl(url);
+          if (safe) img.src = safe;
+        });
       }
       img.addEventListener("error", function () {
         img.onerror = null;
