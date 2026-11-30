@@ -95,7 +95,9 @@ function isbnCheckOk(isbn) {
 function authorsFromOpenLibrary(data) {
   if (!data) return "";
   if (Array.isArray(data.authors) && data.authors.length) {
-    return data.authors.map(a => a.name || a.key || "").filter(Boolean).join(", ");
+    // Prefer display names only — edition JSON often has { key: "/authors/…" } with no name.
+    const names = data.authors.map(a => (a && a.name ? String(a.name).trim() : "")).filter(Boolean);
+    if (names.length) return names.join(", ");
   }
   if (Array.isArray(data.by_statement) && data.by_statement.length) return data.by_statement.join(", ");
   if (typeof data.by_statement === "string") return data.by_statement;
@@ -811,9 +813,10 @@ async function handleConfirmAdd() {
         format: format,
       }),
     });
+    const addedTitle = pendingBook.title;
     closeAddBookModal();
     await loadBooks();
-    showToast(`"${pendingBook.title}" added.`);
+    showToast(`"${addedTitle}" added.`);
   } catch (err) {
     showToast("Error: " + err.message);
   }
@@ -1190,8 +1193,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (manualFallbackBtn) {
     manualFallbackBtn.addEventListener("click", () => {
       const typed = qs("#isbn-input").value.trim();
+      const normalized = normalizeIsbn(typed);
       setActiveTab("manual");
-      if (typed && qs("#manual-isbn")) qs("#manual-isbn").value = typed;
+      // Only carry over a check-digit-valid ISBN; invalid values would block Manual Entry submit.
+      if (normalized && isbnCheckOk(normalized) && qs("#manual-isbn")) {
+        qs("#manual-isbn").value = normalized;
+      } else if (qs("#manual-isbn")) {
+        qs("#manual-isbn").value = "";
+      }
       hideManualFallbackBtn();
     });
   }
