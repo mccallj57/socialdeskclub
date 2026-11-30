@@ -41,6 +41,7 @@ Invalidate CloudFront for `/reads/*` if the distribution caches these objects.
 ```bash
 node reads/frontend/isbn.test.mjs
 node reads/scripts/check-deploy-assets.mjs
+node reads/scripts/check-deploy-assets.test.mjs
 cd reads/frontend && python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
