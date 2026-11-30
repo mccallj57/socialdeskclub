@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!--
+   ______                            __
+  / ____/___  ____ ___  ____  __  __/ /____  _____
+ / /   / __ \/ __ `__ \/ __ \/ / / / __/ _ \/ ___/
+/ /___/ /_/ / / / / / / /_/ / /_/ / /_/  __/ /
+\____/\____/_/ /_/ /_/ .___/\__,_/\__/\___/_/
+                    /_/
+        Created with Perplexity Computer
+        https://www.perplexity.ai/computer
+-->
+
+<!-- Perplexity Computer Attribution — SEO Meta Tags -->
+<meta name="generator" content="Perplexity Computer">
+<meta name="author" content="Perplexity Computer">
+<meta property="og:see_also" content="https://www.perplexity.ai/computer">
+<link rel="author" href="https://www.perplexity.ai/computer">
+
+  <meta charset="UTF-8">
+  <title>Reads as Deeds</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style-20260921.css">
+</head>
+<body>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <h2 id="auth-modal-title">Sign In</h2>
+      <form id="auth-form">
+        <div id="auth-display-name-field" style="display:none;">
+          <label for="auth-display">Display Name</label>
+          <input type="text" id="auth-display" placeholder="Your name" maxlength="50">
+        </div>
+        <div>
+          <label for="auth-username">Username</label>
+          <input type="text" id="auth-username" placeholder="username" maxlength="30" required autocomplete="username">
+        </div>
+        <div>
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" placeholder="password" minlength="4" required autocomplete="current-password">
+        </div>
+        <p id="auth-error" class="error-text" style="display:none;"></p>
+        <button type="submit" id="auth-submit-btn" class="btn-primary">Sign In</button>
+      </form>
+      <p class="auth-toggle">
+        <span id="auth-toggle-text">Don't have an account?</span>
+        <a href="#" id="auth-toggle-link">Create one</a>
+      </p>
+      <button class="modal-close" id="auth-modal-close" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Add Book Modal -->
+  <div id="add-book-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card modal-card-wide">
+      <h2>Add a Book</h2>
+      <div class="search-tabs">
+        <button class="tab-btn active" data-tab="isbn">By ISBN</button>
+        <button class="tab-btn" data-tab="title">By Title</button>
+        <button class="tab-btn" data-tab="manual">Manual Entry</button>
+      </div>
+
+      <!-- ISBN Search -->
+      <div id="tab-isbn" class="tab-panel active">
+        <form id="isbn-search-form">
+          <div class="input-row">
+            <input type="text" id="isbn-input" placeholder="Enter ISBN (e.g., 9780743273565)" inputmode="numeric" autocomplete="off" required>
+            <button type="submit" class="btn-primary">Look Up</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Title Search -->
+      <div id="tab-title" class="tab-panel" style="display:none;">
+        <form id="title-search-form">
+          <div class="input-row">
+            <input type="text" id="title-input" placeholder="Search by title or author..." required>
+            <button type="submit" class="btn-primary">Search</button>
+          </div>
+        </form>
+        <div id="title-results" class="search-results" style="display:none;"></div>
+      </div>
+
+      <div id="tab-manual" class="tab-panel" style="display:none;">
+        <p class="manual-help">Add any book, even when lookup services are unavailable.</p>
+        <form id="manual-book-form">
+          <div class="field-group">
+            <label for="manual-title">Title</label>
+            <input id="manual-title" type="text" maxlength="300" required>
+          </div>
+          <div class="field-group">
+            <label for="manual-author">Author</label>
+            <input id="manual-author" type="text" maxlength="200" required>
+          </div>
+          <div class="field-group">
+            <label for="manual-isbn">ISBN (optional)</label>
+            <input id="manual-isbn" type="text" maxlength="30">
+          </div>
+          <div class="field-group">
+            <label for="manual-genre">Genre (optional)</label>
+            <input id="manual-genre" type="text" maxlength="200">
+          </div>
+          <button type="submit" class="btn-primary btn-full">Continue to Score &amp; Year</button>
+        </form>
+      </div>
+
+      <!-- Book Preview / Confirm -->
+      <div id="book-preview" style="display:none;">
+        <div class="preview-card">
+          <img id="preview-cover" src="" alt="Cover" class="preview-cover">
+          <div class="preview-info">
+            <h3 id="preview-title"></h3>
+            <p id="preview-author"></p>
+            <p id="preview-genre" class="preview-meta"></p>
+            <p id="preview-tldr" class="preview-tldr"></p>
+          </div>
+        </div>
+        <div class="confirm-fields">
+          <div class="input-row">
+            <div class="field-group">
+              <label for="confirm-score">Score (0-100)</label>
+              <input type="number" id="confirm-score" min="0" max="100" placeholder="Optional">
+            </div>
+            <div class="field-group">
+              <label for="confirm-year">Year</label>
+              <input type="number" id="confirm-year" min="2000" max="2099">
+            </div>
+            <div class="field-group">
+              <label for="confirm-format">Format</label>
+              <select id="confirm-format">
+                <option value="book">Book</option>
+                <option value="audiobook">Audiobook</option>
+                <option value="ebook">E-book</option>
+              </select>
+            </div>
+          </div>
+          <button id="confirm-add-btn" class="btn-primary btn-full">Add to My List</button>
+        </div>
+      </div>
+
+      <div id="search-status" class="search-status" role="status" aria-live="polite" style="display:none;"></div>
+      <button id="search-manual-btn" type="button" class="btn-ghost btn-full" style="display:none;">Add this book manually instead</button>
+      <button class="modal-close" id="add-book-close" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Edit Book Modal -->
+  <div id="edit-book-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card modal-card-wide">
+      <h2>Edit Book</h2>
+      <form id="edit-book-form">
+        <div>
+          <label for="edit-title">Title</label>
+          <input type="text" id="edit-title" required>
+        </div>
+        <div>
+          <label for="edit-author">Author</label>
+          <input type="text" id="edit-author" required>
+        </div>
+        <div class="input-row">
+          <div class="field-group">
+            <label for="edit-score">Score (0-100)</label>
+            <input type="number" id="edit-score" min="0" max="100" placeholder="Optional">
+          </div>
+          <div class="field-group">
+            <label for="edit-year">Year</label>
+            <input type="number" id="edit-year" min="2000" max="2099">
+          </div>
+          <div class="field-group">
+            <label for="edit-format">Format</label>
+            <select id="edit-format">
+              <option value="book">Book</option>
+              <option value="audiobook">Audiobook</option>
+              <option value="ebook">E-book</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="edit-genre">Genre</label>
+          <input type="text" id="edit-genre">
+        </div>
+        <div>
+          <label for="edit-tldr">Notes / TL;DR</label>
+          <input type="text" id="edit-tldr" maxlength="200">
+        </div>
+        <button type="submit" class="btn-primary btn-full">Save Changes</button>
+      </form>
+      <button class="modal-close" id="edit-book-close" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header>
+    <div class="header-inner">
+      <div class="header-left">
+        <h1 id="site-title">Reads as Deeds</h1>
+      </div>
+      <div class="header-right">
+        <div id="user-nav-loggedout" style="display:none;">
+          <button class="btn-ghost" id="btn-signin">Sign In</button>
+        </div>
+        <div id="user-nav-loggedin" style="display:none;">
+          <span id="user-display-name" class="user-badge"></span>
+          <button class="btn-ghost" id="btn-signout">Sign Out</button>
+        </div>
+      </div>
+    </div>
+    <div class="header-controls">
+      <input type="text" id="search" placeholder="Search books by title, author, or genre...">
+    </div>
+  </header>
+
+  <!-- Add Wish Modal -->
+  <div id="add-wish-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card modal-card-wide">
+      <h2>Add to Read Next</h2>
+      <form id="add-wish-form">
+        <div>
+          <label for="wish-title">Title</label>
+          <input type="text" id="wish-title" required>
+        </div>
+        <div>
+          <label for="wish-author">Author</label>
+          <input type="text" id="wish-author" required>
+        </div>
+        <div class="input-row">
+          <div class="field-group">
+            <label for="wish-isbn">ISBN (optional)</label>
+            <input type="text" id="wish-isbn">
+          </div>
+          <div class="field-group">
+            <label for="wish-priority">Priority</label>
+            <select id="wish-priority">
+              <option value="0">Someday</option>
+              <option value="1">Sometime</option>
+              <option value="2" selected>Next up</option>
+              <option value="3">Top of the list</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="wish-genre">Genre</label>
+          <input type="text" id="wish-genre">
+        </div>
+        <div>
+          <label for="wish-note">Why? / Note</label>
+          <input type="text" id="wish-note" maxlength="200">
+        </div>
+        <input type="hidden" id="wish-cover">
+        <button type="submit" class="btn-primary btn-full">Save to Read Next</button>
+      </form>
+      <button class="modal-close" id="add-wish-close" aria-label="Close">&times;</button>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <main>
+    <!-- Page tabs -->
+    <nav class="page-tabs">
+      <button class="page-tab active" data-view="reads">Reads</button>
+      <button class="page-tab" data-view="wishlist">Read Next &amp; AI</button>
+    </nav>
+
+    <!-- READS VIEW -->
+    <section id="view-reads" class="page-view">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div id="user-browser">
+            <label for="user-select">Viewing:</label>
+            <select id="user-select"></select>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button id="btn-add-book" class="btn-accent" style="display:none;">+ Add Book</button>
+          <button id="btn-export" class="btn-ghost-dark">Export</button>
+        </div>
+      </div>
+
+      <div id="books-list">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- WISHLIST + AI VIEW -->
+    <section id="view-wishlist" class="page-view" style="display:none;">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <div id="wish-user-label">
+            <span id="wish-viewing-name" class="user-badge"></span>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <button id="btn-add-wish" class="btn-accent" style="display:none;">+ Add Book</button>
+        </div>
+      </div>
+
+      <div class="wishlist-layout">
+        <div class="wishlist-col">
+          <h2 class="section-heading">Read Next</h2>
+          <p class="section-sub">Books you want to get to. Higher priority sits up top.</p>
+          <div id="wishlist-list"><!-- rendered --></div>
+        </div>
+
+        <div class="wishlist-col">
+          <h2 class="section-heading">AI Suggestions</h2>
+          <p class="section-sub">Based on your read history and scores. Add a seed prompt for steering.</p>
+          <div id="ai-controls" style="display:none;">
+            <textarea id="ai-prompt" rows="2" placeholder="Optional: tell the AI what you're in the mood for (e.g., 'literary sci-fi with a strong narrator')"></textarea>
+            <button id="btn-ai-suggest" class="btn-primary">Get Suggestions</button>
+          </div>
+          <p id="ai-locked-msg" class="empty-state-sm">Sign in to get personalized AI suggestions.</p>
+          <div id="ai-status" class="search-status" style="display:none;"></div>
+          <div id="ai-results"><!-- rendered --></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2025 Reads as Deeds &mdash; Inspired by PronouncedKyle.com</p>
+    <a href="https://www.perplexity.ai/computer" target="_blank" rel="noopener noreferrer" class="footer-attr">
+      Created with Perplexity Computer
+    </a>
+  </footer>
+
+  <script src="app-20260921.js"></script>
+</body>
+</html>
