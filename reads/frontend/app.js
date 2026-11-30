@@ -633,6 +633,24 @@ async function fetchCover(isbn, title, author) {
 // --- Add Book Modal ---
 
 let pendingBook = null;  // book data ready to add
+/** Bumped when a newer search starts, the tab changes, or the modal resets — ignore stale awaits. */
+let addBookLookupGen = 0;
+
+function beginAddBookLookup() {
+  addBookLookupGen += 1;
+  return addBookLookupGen;
+}
+
+function shouldApplyAddBookLookup(gen) {
+  return gen === addBookLookupGen;
+}
+
+/** Apply a lookup/manual preview only if this generation is still current. */
+function applyAddBookPreview(gen, book) {
+  if (!shouldApplyAddBookLookup(gen)) return false;
+  showBookPreview(book);
+  return true;
+}
 
 function openAddBookModal() {
   if (!currentUser) {
@@ -650,6 +668,7 @@ function closeAddBookModal() {
 }
 
 function resetAddBookModal() {
+  beginAddBookLookup(); // invalidate any in-flight ISBN/title lookups
   qs("#isbn-input").value = "";
   qs("#title-input").value = "";
   qs("#title-results").style.display = "none";
@@ -663,10 +682,11 @@ function resetAddBookModal() {
   qs("#confirm-year").value = new Date().getFullYear();
   qs("#confirm-format").value = "book";
   pendingBook = null;
-  setActiveTab("isbn");
+  setActiveTab("isbn", { preserveLookupGen: true });
 }
 
-function setActiveTab(tabName) {
+function setActiveTab(tabName, opts = {}) {
+  if (!opts.preserveLookupGen) beginAddBookLookup();
   $$(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
   $$("#tab-isbn, #tab-title, #tab-manual").forEach(p => { if (p) p.style.display = "none"; });
   const panel = qs(`#tab-${tabName}`);
@@ -712,11 +732,13 @@ async function handleISBNSearch(e) {
   const isbn = normalizeIsbn(raw);
   if (!isbn) return;
 
+  const gen = beginAddBookLookup();
   hideManualFallbackBtn();
   showSearchStatus("Looking up ISBN...", "loading");
   qs("#book-preview").style.display = "none";
 
   if (!isbnCheckOk(isbn)) {
+    if (!shouldApplyAddBookLookup(gen)) return;
     showSearchStatus("Please check the ISBN. Enter a valid 10- or 13-digit ISBN, or use Manual Entry.", "error");
     showManualFallbackBtn();
     return;
@@ -724,6 +746,7 @@ async function handleISBNSearch(e) {
 
   try {
     const data = await lookupIsbn(isbn);
+    if (!shouldApplyAddBookLookup(gen)) return;
     if (!data || !data.title) {
       showSearchStatus("No book found for that ISBN. Try Manual Entry.", "error");
       showManualFallbackBtn();
@@ -731,10 +754,11 @@ async function handleISBNSearch(e) {
     }
     // Prefer the normalized ISBN the user entered when the API omits it.
     if (!data.isbn) data.isbn = isbn;
-    showBookPreview(data);
+    applyAddBookPreview(gen, data);
     qs("#search-status").style.display = "none";
     hideManualFallbackBtn();
   } catch (err) {
+    if (!shouldApplyAddBookLookup(gen)) return;
     showSearchStatus(err.message || "ISBN lookup failed.", "error");
     showManualFallbackBtn();
   }
@@ -754,7 +778,9 @@ async function handleManualBook(e) {
     showSearchStatus("That ISBN does not look valid. Clear it or correct it.", "error");
     return;
   }
-  showBookPreview({
+  // Bump generation so an in-flight ISBN/title lookup cannot overwrite this preview.
+  const gen = beginAddBookLookup();
+  applyAddBookPreview(gen, {
     title,
     author,
     isbn: isbn || "",
@@ -773,6 +799,7 @@ async function handleTitleSearch(e) {
   const q = qs("#title-input").value.trim();
   if (!q) return;
 
+  const gen = beginAddBookLookup();
   hideManualFallbackBtn();
   showSearchStatus("Searching...", "loading");
   qs("#title-results").style.display = "none";
@@ -780,6 +807,7 @@ async function handleTitleSearch(e) {
 
   try {
     const data = await api(`/api/search/title?q=${encodeURIComponent(q)}`);
+    if (!shouldApplyAddBookLookup(gen)) return;
     if (!data.results || data.results.length === 0) {
       showSearchStatus("No books found. Try different keywords, or use Manual Entry.", "error");
       showManualFallbackBtn();
@@ -789,6 +817,7 @@ async function handleTitleSearch(e) {
     hideManualFallbackBtn();
     renderSearchResults(data.results);
   } catch (err) {
+    if (!shouldApplyAddBookLookup(gen)) return;
     showSearchStatus(err.message, "error");
     showManualFallbackBtn();
   }

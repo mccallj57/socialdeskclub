@@ -47,3 +47,51 @@ assert.equal(escapeHtml(`O'Brien & "Sons"`), "O&#39;Brien &amp; &quot;Sons&quot;
 
 console.log("isbn helpers ok");
 console.log("xss helpers ok");
+
+// Stale lookup regression: start ISBN lookup, preview a manual book, resolve the old
+// lookup, and confirm the manual book is still the one that would be saved.
+{
+  const gateStart = src.indexOf("let addBookLookupGen = 0;");
+  const gateEnd = src.indexOf("function openAddBookModal");
+  assert.ok(gateStart > 0 && gateEnd > gateStart, "add-book lookup gate slice");
+  const gateSlice = src.slice(gateStart, gateEnd);
+  let pendingBook = null;
+  const harness = new Function(`
+    let pendingBook = null;
+    function showBookPreview(book) {
+      pendingBook = {
+        title: book.title,
+        author: book.author,
+        isbn: book.isbn || "",
+      };
+    }
+    ${gateSlice}
+    return {
+      beginAddBookLookup,
+      shouldApplyAddBookLookup,
+      applyAddBookPreview,
+      getPending: () => pendingBook,
+    };
+  `)();
+
+  const lookupGen = harness.beginAddBookLookup();
+  // User switches to Manual Entry and previews a book while ISBN lookup is still in flight.
+  const manualGen = harness.beginAddBookLookup();
+  assert.equal(harness.applyAddBookPreview(manualGen, {
+    title: "Manual Book",
+    author: "Manual Author",
+    isbn: "",
+  }), true);
+  assert.equal(harness.getPending().title, "Manual Book");
+
+  // Stale ISBN lookup resolves and must not overwrite the manual preview / save payload.
+  assert.equal(harness.shouldApplyAddBookLookup(lookupGen), false);
+  assert.equal(harness.applyAddBookPreview(lookupGen, {
+    title: "Stale ISBN Hit",
+    author: "API Author",
+    isbn: "9780743273565",
+  }), false);
+  assert.equal(harness.getPending().title, "Manual Book");
+  assert.equal(harness.getPending().author, "Manual Author");
+  console.log("stale lookup regression ok");
+}
