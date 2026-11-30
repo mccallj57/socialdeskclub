@@ -22,24 +22,6 @@ assert.equal(isbnCheckOk("9780743493466"), false);
 assert.equal(isbnCheckOk(normalizeIsbn("059035342x")), true);
 assert.equal(isbnCheckOk("123"), false);
 
-// Minimal DOM stub for escapeHtml.
-globalThis.document = {
-  createElement() {
-    let text = "";
-    return {
-      set textContent(v) { text = v == null ? "" : String(v); },
-      get textContent() { return text; },
-      get innerHTML() {
-        return text
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      },
-    };
-  },
-};
-
 const escapeSlice = extract("function escapeHtml", "// --- Auth ---");
 const { escapeHtml, safeHttpsUrl, safeIsbn, attrUrl } = new Function(
   `${isbnSlice}\n${escapeSlice}; return { escapeHtml, safeHttpsUrl, safeIsbn, attrUrl };`
@@ -60,7 +42,8 @@ assert.equal(safeIsbn('9780743273565"><img src=x onerror=alert(1)>'), "");
 assert.equal(safeIsbn("9780743273565"), "9780743273565");
 assert.ok(attrUrl("https://example.com/a.png").includes("https://example.com/a.png"));
 assert.equal(attrUrl("javascript:alert(1)"), "");
-assert.ok(escapeHtml(`"><img src=x onerror=alert(1)>`).includes("&quot;"));
+assert.equal(escapeHtml(`"><img src=x onerror=alert(1)>`), "&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
+assert.equal(escapeHtml(`O'Brien & "Sons"`), "O&#39;Brien &amp; &quot;Sons&quot;");
 
 console.log("isbn helpers ok");
 console.log("xss helpers ok");

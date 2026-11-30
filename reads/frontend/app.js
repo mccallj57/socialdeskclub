@@ -166,9 +166,14 @@ function showToast(msg) {
 }
 
 function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = str == null ? "" : String(str);
-  return div.innerHTML;
+  // Explicit entity encoding — textContent→innerHTML does not encode quotes,
+  // which is unsafe when the result is placed inside HTML attributes (e.g. alt="...").
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 /** Allow only http(s) image/link URLs for HTML attribute sinks (blocks javascript:/data: XSS).
